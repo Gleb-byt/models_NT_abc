@@ -1,0 +1,26 @@
+# Core ML/NLP dependencies
+torch>=2.1.0
+transformers>=4.40.0
+datasets>=2.18.0
+peft>=0.10.0
+accelerate>=0.28.0
+sentencepiece>=0.2.0
+protobuf>=4.25.0
+
+# Evaluation & metrics
+sacrebleu>=2.4.0
+scikit-learn>=1.4.0
+scipy>=1.12.0
+wordfreq>=3.1.1
+numpy>=1.26.0
+pandas>=2.2.0
+pyyaml>=6.0.1
+tqdm>=4.66.0
+
+# Optional heavy neural metrics & syntax parsing
+unbabel-comet>=2.2.0
+spacy>=3.7.0
+
+# Experiment tracking & visualization (optional)
+matplotlib>=3.8.0
+seaborn>=0.13.0

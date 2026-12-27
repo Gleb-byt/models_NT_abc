@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Данные, книги и тяжёлые артефакты (не коммитить в git)
+code/data/raw/
+code/data/processed/
+code/data/qe_data/
+*.tsv
+*.jsonl
+*.parquet
+*.epub
+# *.pdf
+*.fb2
+
+# Модели, чекпоинты и логи обучения
+code/outputs/
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.ckpt
+wandb/
+mlruns/
+runs/
+
+# Jupyter & IDE
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# LaTeX (временные файлы сборки отчёта)
+report/**/*.aux
+report/**/*.bbl
+report/**/*.blg
+report/**/*.log
+report/**/*.out
+report/**/*.toc
+report/**/*.fls
+report/**/*.fdb_latexmk
+report/**/*.synctex.gz
+
+AGENTS.md
