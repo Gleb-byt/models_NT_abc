@@ -48,3 +48,5 @@ report/**/*.fdb_latexmk
 report/**/*.synctex.gz
 
 AGENTS.md
+
+*.rar
