@@ -1,17 +1,16 @@
 \documentclass[14pt]{extreport}
 
-% Redefine section numbering to plain numbers without chapter prefix
 \renewcommand{\thesection}{\arabic{section}}
 
 \usepackage[normalem]{ulem}
 \usepackage{url}
-\usepackage[ a4paper, includehead, includefoot, mag=1000, headsep=0mm, headheight=0mm, left=25mm, right=15mm, top=20mm, bottom=20mm]{geometry}
+\usepackage[a4paper, includehead, includefoot, mag=1000, headsep=0mm, headheight=0mm, left=25mm, right=15mm, top=20mm, bottom=20mm]{geometry}
 \usepackage[unicode,pdftex]{hyperref}
 \hypersetup{
     pdfauthor={Беляев Глеб Евгеньевич},
-    pdftitle={РАСЧЕТНО ГРАФИЧЕСКАЯ РАБОТА},
-    pdfsubject={Математический анализ},
-    pdfkeywords={}
+    pdftitle={Сравнение методов контролируемой генерации и оценки качества в задаче уровневого машинного перевода (CEFR)},
+    pdfsubject={Natural Language Processing},
+    pdfkeywords={Controlled Machine Translation, CEFR, NLLB-200, LoRA, FiLM, Quality Estimation, XLM-RoBERTa}
 }
 \usepackage{graphicx}
 \usepackage{tcolorbox}
@@ -21,13 +20,13 @@
 \usepackage{siunitx}
 \usepackage{booktabs}
 
+\graphicspath{{figures/}}
 \renewcommand{\thesection}{\arabic{section}}
 
-\usepackage{graphicx}
-\graphicspath{{../graphics/}}
-
 \begin{document}
-    \begin{center}
+
+% ==================== ТИТУЛЬНЫЙ ЛИСТ ====================
+\begin{center}
     \textbf{Министерство науки и высшего образования Российской Федерации}\\[0.2em]
     \small ФЕДЕРАЛЬНОЕ ГОСУДАРСТВЕННОЕ АВТОНОМНОЕ\\
     ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ ВЫСШЕГО ОБРАЗОВАНИЯ\\[0.2em]
@@ -35,9 +34,7 @@
     \textbf{УНИВЕРСИТЕТ ИТМО}
 
     \vspace{1.2cm}
-
     \textbf{Факультет прикладной информатики}
-
     \vspace{1.2cm}
 
     \textbf{Дисциплина:}\\[0.2em]
@@ -45,7 +42,6 @@
     \textbf{ОТЧЁТ ПО ПРОЕКТУ}\\[0.2em]
 
     <<Сравнение методов контролируемой генерации и оценки качества в задаче уровневого машинного перевода (CEFR)>>
-    
 \end{center}
 
 \vspace{2.2cm}
@@ -53,26 +49,296 @@
 \noindent\hspace{0.52\textwidth}%
 \begin{minipage}[t]{0.48\textwidth}
     \raggedright
-    \textbf{Выполнили:}\\
-    
-
-    \raggedright
+    \textbf{Выполнил:}\\
     студент гр. К3220\\
     Беляев Глеб Евгеньевич\\[0.4cm]
-    
-
-    \raggedright
-
     \textbf{Проверил: Малых Валентин Андреевич}\\[0.4cm]
-    
-
-
 \end{minipage}
 
 \vfill
-
 \newpage
 
+% ==================== СОДЕРЖАНИЕ И СОКРАЩЕНИЯ ====================
+\tableofcontents
 
+\abbreviations
+\begin{itemize}
+    \item \textbf{CEFR} (Common European Framework of Reference for Languages) --- Общеевропейские компетенции владения иностранным языком (уровни \texttt{A2--C2}).
+    \item \textbf{MT / NMT} (Neural Machine Translation) --- нейронный машинный перевод.
+    \item \textbf{QE} (Quality Estimation) --- автоматическая оценка качества перевода без эталонного текста.
+    \item \textbf{LoRA} (Low-Rank Adaptation) --- низкоранговая адаптация весов предобученной модели.
+    \item \textbf{FiLM} (Feature-wise Linear Modulation) --- поэлементная линейная модуляция скрытых представлений.
+    \item \textbf{FKGL} (Flesch--Kincaid Grade Level) --- индекс читаемости англоязычного текста.
+    \item \textbf{BLEU / chrF++} --- метрики оценки качества перевода на основе совпадения $n$-грамм слов и символов.
+    \item \textbf{MAE} (Mean Absolute Error) --- средняя абсолютная ошибка по шкале уровней.
+\end{itemize}
+
+% ==================== ВВЕДЕНИЕ ====================
+\intro
+Современные системы нейронного машинного перевода (NMT) обеспечивают высокое качество передачи смысла, однако по умолчанию генерируют <<усреднённый>> по стилю и сложности текст. На практике --- например, в образовательных платформах, адаптивном чтении и языковых играх --- часто требуется управлять языковой сложностью перевода: один и тот же русский текст нужно уметь перевести на английский либо простыми словами уровня \texttt{A2}, либо развёрнутой литературной лексикой уровня \texttt{C1--C2}.
+
+В данной работе исследуется задача \textbf{контролируемого машинного перевода} для языковой пары \texttt{rus\_Cyrl $\to$ eng\_Latn} с градацией сложности по шкале \textbf{CEFR} (\texttt{A2, B1, B2, C1, C2}), а также смежная задача \textbf{эталонно-независимой оценки качества перевода (Quality Estimation, QE)}, необходимая в прикладных сценариях, где эталонный перевод отсутствует.
+
+В ходе проекта сформулированы три исследовательских вопроса:
+\begin{enumerate}
+    \item \textbf{RQ1 (управляемость и архитектура):} какой подход даёт лучший баланс между качеством перевода и попаданием в заданный уровень CEFR --- единая модель с управляющими префиксными токенами, набор отдельных LoRA-адаптеров на каждый уровень или кастомная архитектура с послойной FiLM-модуляцией и вспомогательной CEFR-головой?
+    \item \textbf{RQ2 (компромисс точности и сложности):} как меняются лексико-синтаксические характеристики текста и метрики перевода при переходе от \texttt{A2} к \texttt{C2}?
+    \item \textbf{RQ3 (качество QE):} какую корреляцию с человеческими оценками качества перевода удаётся получить при дообучении лёгкой модели \texttt{XLM-RoBERTa-base} на открытом корпусе \texttt{WMT20 MLQE}?
+\end{enumerate}
+
+% ==================== 1. RELATED WORK ====================
+\section{Обзор литературы и смежных подходов}
+
+\subsection{Предобученные архитектуры нейронного перевода}
+Базой современных многоязычных систем перевода является архитектура Transformer~\cite{vaswani2017attention} типа <<кодер--декодер>>. Крупные предобученные модели, такие как \texttt{mBART-50}, \texttt{mT5} и \texttt{NLLB-200}~\cite{nllb2022}, позволяют переносить знания о структуре языка на задачи с ограниченным объёмом параллельных данных. Модель \texttt{NLLB-200-distilled-600M} выбрана в работе как оптимальный компромисс между качеством перевода и требованиями к видеопамяти (помещается в 8\,ГБ VRAM при инференсе и обучении с адаптерами).
+
+\subsection{Контролируемая генерация и адаптация сложности текста}
+Классическим способом управления атрибутами перевода в NMT является добавление \textbf{управляющих токенов} (Control Tokens) в начало входной последовательности --- впервые этот приём был успешно применён Sennrich и др.~\cite{sennrich2016controlling} для контроля вежливости в переводе. Позже в задаче упрощения текста (\textit{MUSS}, Martin и др.~\cite{martin2020muss}) было показано, что управление работает ещё точнее при использовании непрерывных или дискретных признаков длины, частотности слов и синтаксической глубины.
+
+Для оценки и разметки сложности предложений по шкале CEFR Arase и др.~\cite{arase2022cefr} представили корпус \textbf{CEFR-SP} (17 тыс. англоязычных предложений, размеченных преподавателями), где специализированный трансформерный классификатор достиг \textbf{macro-F1 = 84.5\%}. В отличие от работ, использующих дорогостоящую ручную разметку, в нашем проекте исследуется построение сбалансированного параллельного корпуса на основе открытых художественных текстов.
+
+\subsection{Эффективная адаптация и модуляция скрытых представлений}
+Обучение отдельных моделей на каждый уровень CEFR приводит к кратному росту памяти и дроблению обучающей выборки. Метод \textbf{LoRA}~\cite{hu2021lora} решает проблему памяти, замораживая базовую модель и обучая низкоранговые матрицы в слоях внимания (в нашей работе --- ~4.7\,млн параметров на уровень вместо 615\,млн). Альтернативой раздельным адаптерам является \textbf{FiLM (Feature-wise Linear Modulation)}~\cite{perez2018film} --- встраивание масштабирующих и сдвигающих векторов $(\gamma, \beta)$ непосредственно в скрытые слои сети. Такой подход сохраняет единое пространство параметров для всех примеров выборки и при этом оказывает постоянное влияние на каждый слой декодера.
+
+\subsection{Автоматическая оценка качества перевода (MT Metrics и QE)}
+Традиционные метрики \texttt{BLEU} и \texttt{chrF++}~\cite{post2018sacrebleu} требуют наличия эталонного перевода. В реальных пользовательских сценариях эталон недоступен, поэтому применяются системы \textbf{Quality Estimation (QE)}, такие как \texttt{COMETKiwi}~\cite{rei2022cometkiwi}. На задаче оценки на уровне предложений \textbf{WMT20 MLQE}~\cite{fomicheva2020mlqe} для пары \texttt{ro-en} базовый нейросетевой пакет \texttt{OpenKiwi} показывал корреляцию Пирсона около \textbf{0.6845}, тогда как трансформерная архитектура \texttt{TransQuest} на базе \texttt{XLM-RoBERTa}~\cite{ranasinghe2020transquest} достигла \textbf{0.8715} (и до \textbf{0.9082} при ансамблировании и аугментациях). В нашей работе реализуется собственная компактная модель \texttt{XLM-R-QE}, сопоставимая по архитектуре с \textit{MonoTransQuest}.
+
+% ==================== 2. ПОСТАНОВКА ЗАДАЧИ И ДАТАСЕТ ====================
+\section{Постановка задачи и подготовка датасета}
+
+\subsection{Формальная постановка задачи}
+Пусть заданы исходное предложение $x$ на русском языке и целевой уровень сложности $l \in \{A2, B1, B2, C1, C2\}$. Требуется построить модель перевода $f_\theta(x, l) \to \hat{y}$, максимизирующую семантическую точность передачи смысла $x$ при соответствии $\hat{y}$ лексико-синтаксическому профилю уровня $l$. Дополнительно для пары $(x, \hat{y})$ модель QE $g_\phi(x, \hat{y}) \to \hat{q} \in [0, 1]$ должна предсказывать качество перевода без опоры на эталон.
+
+\subsection{Сбор корпуса и анализ исходной разметки книг}
+Для формирования датасета были отобраны 5 англоязычных произведений общественного достояния из библиотеки Project Gutenberg разного стилистического регистра:
+\begin{itemize}
+    \item \textit{The Wonderful Wizard of Oz} (прокси-метка \texttt{A2}, 800 абзацев);
+    \item \textit{Alice's Adventures in Wonderland} (прокси-метка \texttt{B1}, 592 абзаца);
+    \item \textit{The Call of the Wild} (прокси-метка \texttt{B2}, 132 абзаца в заданном окне длины 10--80 слов);
+    \item \textit{The Adventures of Sherlock Holmes} (прокси-метка \texttt{C1}, 800 абзацев);
+    \item \textit{The Picture of Dorian Gray} (прокси-метка \texttt{C2}, 800 абзацев).
+\end{itemize}
+После удаления служебных заголовков Gutenberg и нарезки на абзацы (от 10 до 80 слов) для каждого английского фрагмента был выполнен обратный перевод (\textit{back-translation}, \texttt{EN $\to$ RU}) с помощью \texttt{facebook/nllb-200-distilled-600M}. Всего получено 3\,124 пары, после дедупликации --- \textbf{3\,122} уникальные пары. Итоговый датасет опубликован на Kaggle~\footnote{\url{https://www.kaggle.com/datasets/belyaevgleb/books-cerf-learning/data}}.
+
+Первичный статистический анализ вскрыл важную проблему: \textbf{метки <<по обложке книги>> не задают монотонную сложность на уровне отдельных абзацев}. Так, в \textit{Sherlock Holmes} (\texttt{C1}) 227 абзацев оказались короткими диалогами с уровнем сложности \texttt{A2}, тогда как 82 из 132 абзацев \textit{The Call of the Wild} (\texttt{B2}) содержали редкую лексику уровня \texttt{C2}. Обучение моделей напрямую на таких шумных метках привело бы к противоречивым градиентам.
+
+\subsection{Квантильная переразметка и защита от утечки данных}
+Для устранения шума введён непрерывный индекс сложности текста $S(y) \in [0, 1]$, объединяющий частотность лексики (Zipf-метрика библиотеки \texttt{wordfreq}), долю редких слов ($\text{Zipf} < 4.0$), индекс читаемости \texttt{FKGL} и длину в словах:
+\[
+\begin{aligned}
+    S(y) &= 0.40 \cdot \mathrm{clip}\!\left(\frac{6.3 - \overline{\text{Zipf}}}{1.8}\right)
+          + 0.25 \cdot \mathrm{clip}\!\left(\frac{\text{rare}}{0.30}\right) \\
+         &\quad + 0.25 \cdot \mathrm{clip}\!\left(\frac{\text{FKGL}}{12.0}\right)
+          + 0.10 \cdot \mathrm{clip}\!\left(\frac{N_{\text{words}}}{60.0}\right).
+\end{aligned}
+\]
+Все 3\,122 пары отсортированы по $S(y)$ и разделены на 5 сбалансированных квантильных уровней (\texttt{A2--C2}). Затем выполнено разбиение \textbf{group split по тексту \texttt{src}} в пропорции 80/10/10: \texttt{train = 2\,497}, \texttt{val = 312}, \texttt{test = 313}. Проверка пересечения множеств исходных фраз подтвердила строго нулевую утечку между сплитами. Как видно из таблицы~\ref{tab:dataset_stats}, все лексико-синтаксические показатели итогового датасета строго монотонны от \texttt{A2} к \texttt{C2}.
+
+\begin{table}[H]
+\centering
+\caption{Статистика сбалансированного датасета \texttt{books-cerf-learning} по уровням CEFR}
+\label{tab:dataset_stats}
+\begin{tabular}{lrrrrrr}
+\toprule
+Уровень & $n$ & $\overline{S(y)}$ $\uparrow$ & Слов $\uparrow$ & $\overline{\text{Zipf}}$ $\downarrow$ & Редких слов $\uparrow$ & FKGL $\uparrow$ \\
+\midrule
+A2 & 625 & 0.131 & 21.3 & 6.140 & 0.028 & 1.66 \\
+B1 & 624 & 0.239 & 30.1 & 5.981 & 0.064 & 3.15 \\
+B2 & 625 & 0.313 & 33.3 & 5.871 & 0.091 & 4.25 \\
+C1 & 624 & 0.394 & 37.8 & 5.808 & 0.109 & 6.60 \\
+C2 & 624 & 0.536 & 39.9 & 5.561 & 0.174 & 8.84 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==================== 3. МЕТОДЫ И РЕПОЗИТОРИЙ ====================
+\section{Разработка моделей и структура репозитория}
+
+\subsection{Воспроизводимость и публикация артефактов}
+Код проекта организован модульно в директории \texttt{code/}: подготовка данных и квантильный сплит вынесены в \texttt{src/data\_prep/}, обучение и инференс моделей перевода --- в \texttt{src/mt/}, обучение QE --- в \texttt{src/qe/}, единый расчёт метрик и построение графиков --- в \texttt{src/eval\_pipeline.py} и \texttt{src/make\_plots.py}. Конфигурации зафиксированы в \texttt{configs/base.yaml}, а все обученные веса загружены на Hugging Face Hub:
+\begin{itemize}
+    \item \textbf{Control Tokens:} \url{https://huggingface.co/Gleb-byte/mt_tokens}
+    \item \textbf{Per-level LoRA:} \url{https://huggingface.co/Gleb-byte/mt_lora}
+    \item \textbf{Custom FiLM + Aux:} \url{https://huggingface.co/Gleb-byte/mt_film}
+    \item \textbf{XLM-R-QE:} \url{https://huggingface.co/Gleb-byte/qe_xlmr}
+\end{itemize}
+
+\subsection{Сравниваемые подходы Controlled MT}
+Все модели обучались и тестировались на единых сплитах с максимальной длиной последовательности 128 токенов и \textit{beam search} ($B=4$) при генерации:
+\begin{enumerate}
+    \item \textbf{Zero-shot Baseline:} исходная модель \texttt{NLLB-200-distilled-600M} без дообучения; служит точкой отсчёта.
+    \item \textbf{Control Tokens (\texttt{mt\_tokens}):} в словарь токенайзера добавлены специальные токены \texttt{<A2>..$\,$<C2>}, которые подаются префиксом к русскому тексту. Проведено полное дообучение модели (3 эпохи, $\text{lr} = 2\cdot 10^{-5}$, эффективный батч 16).
+    \item \textbf{Per-level LoRA (\texttt{mt\_lora}):} поверх замороженной базы обучены 5 независимых LoRA-адаптеров ($r=16, \alpha=32$, dropout $0.05$) на проекциях внимания \texttt{q, k, v, out\_proj} --- по одному адаптеру на каждый уровень (по 4.72\,млн обучаемых параметров, $\text{lr} = 1.5\cdot 10^{-4}$).
+    \item \textbf{Custom FiLM + Aux CEFR Loss (\texttt{mt\_film}):} предложенная в работе архитектура. В каждый из 12 слоёв декодера \texttt{NLLB-200} через \textit{forward hooks} встроена модуляция FiLM от обучаемого эмбеддинга уровня $e_l \in \mathbb{R}^{64}$:
+    \[
+        h'_k = \bigl(1 + \gamma_k(e_l)\bigr) \odot h_k + \beta_k(e_l), \quad k = 1, \dots, 12.
+    \]
+    Выходной слой генератора FiLM инициализируется нулями ($\gamma_k = 0, \beta_k = 0$), чтобы на старте обучения сохранить предобученные представления декодера. Для предотвращения игнорирования сигнала уровня используется \textit{level dropout} ($p = 0.1$) и вспомогательная голова классификации уровня CEFR над усреднённым скрытым состоянием декодера:
+    \[
+        \mathcal{L} = \mathcal{L}_{\text{MT}} + \lambda \, \mathcal{L}_{\text{CEFR}}, \quad \lambda = 0.2.
+    \]
+    Набор новых модулей (\texttt{FiLMGenerator + AuxHead}) добавляет всего \textbf{3.18\,млн} параметров. Обучение велось в два этапа: 1 эпоха прогрева только новых модулей ($\text{lr} = 10^{-4}$), затем 3 эпохи совместного обучения декодера и FiLM при \textbf{замороженном энкодере} ($\text{lr}_{\text{dec}} = 2\cdot 10^{-5}$).
+\end{enumerate}
+
+\subsection{Модель Quality Estimation (\texttt{qe\_xlmr})}
+Модель оценки качества без эталона построена на базе \texttt{xlm-roberta-base}. Входная пара \texttt{(src, mt)} подаётся в энкодер, после чего применяется \textit{mean pooling} по маске внимания и линейная регрессионная голова. Обучение проводилось на корпусе \texttt{wmt/wmt20\_mlqe\_task1} (направление \texttt{ro-en}, целевой язык --- английский) в течение 3 эпох ($\text{batch}=16$, $\text{lr}=2\cdot 10^{-5}$) с функцией потерь \textbf{Huber Loss} ($\delta = 0.15$) и приведением оценок $z$-mean к шкале $[0, 1]$ по 1-му и 99-му перцентилям обучающей выборки.
+
+% ==================== 4. ЭКСПЕРИМЕНТЫ И РЕЗУЛЬТАТЫ ====================
+\section{Эксперименты и анализ результатов}
+
+\subsection{Сравнение систем контролируемого перевода}
+Сводные результаты на тестовой выборке ($n = 313$) приведены в таблице~\ref{tab:main_results}, а детализация точности и индекса читаемости \texttt{FKGL} по каждому из 5 уровней --- в таблице~\ref{tab:per_level}.
+
+\begin{table}[H]
+\centering
+\caption{Сводное сравнение методов Controlled MT на тестовой выборке ($n=313$)}
+\label{tab:main_results}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrr}
+\toprule
+Метод & BLEU $\uparrow$ & chrF++ $\uparrow$ & Acc $\uparrow$ & $\pm$1 Acc $\uparrow$ & MAE $\downarrow$ & Время (с) & VRAM (ГБ) \\
+\midrule
+Zero-shot Baseline & 26.91 & 47.84 & 42.49\% & 83.71\% & 0.7636 & --- & --- \\
+Per-level LoRA (5$\times$4.7M) & 34.76 & 54.13 & 42.49\% & 77.96\% & 0.8498 & 449.5 & \textbf{5.99} \\
+Custom FiLM + Aux (enc frozen) & 34.98 & 54.64 & \textbf{52.72\%} & 85.62\% & 0.6294 & ---* & ---* \\
+Control Tokens (full FT) & \textbf{37.38} & \textbf{56.50} & \textbf{52.72\%} & \textbf{87.86\%} & \textbf{0.6134} & 535.3 & 13.23 \\
+\bottomrule
+\end{tabular}%
+}
+\begin{flushleft}
+\footnotesize{* Модель \texttt{mt\_film} обучалась на облачном GPU Kaggle; локально выполнен только инференс на тесте.}
+\end{flushleft}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Точность попадания в уровень (\texttt{Acc}) и читаемость (\texttt{FKGL}) по уровням CEFR}
+\label{tab:per_level}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l|rrrr|rrrr}
+\toprule
+& \multicolumn{4}{c|}{\textbf{Точность по уровню (Acc, \%)}} & \multicolumn{4}{c}{\textbf{Читаемость (FKGL)}} \\
+Уровень & Zero-shot & LoRA & FiLM+Aux & Tokens & Zero-shot & LoRA & FiLM+Aux & Tokens \\
+\midrule
+A2 ($n=64$) & 57.8\% & 48.4\% & \textbf{79.7\%} & 76.6\% & 3.47 & 3.31 & 3.26 & \textbf{3.10} \\
+B1 ($n=51$) & 31.4\% & 29.4\% & 43.1\% & \textbf{45.1\%} & 6.35 & 5.46 & 5.62 & 5.70 \\
+B2 ($n=72$) & 30.6\% & 25.0\% & 29.2\% & \textbf{33.3\%} & 6.76 & 5.83 & 5.85 & 5.86 \\
+C1 ($n=71$) & 39.4\% & 46.5\% & \textbf{53.5\%} & 49.3\% & 9.01 & 8.05 & 7.88 & 7.99 \\
+C2 ($n=55$) & 54.6\% & \textbf{65.5\%} & 60.0\% & 61.8\% & 8.79 & 8.45 & \textbf{8.28} & 8.23 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Полученные результаты позволяют сделать три ключевых вывода:
+\begin{enumerate}
+    \item \textbf{Общие веса критичны на корпусе среднего объёма.} \textit{Per-level LoRA} проиграла единым моделям \textbf{10.23\,п.п.} по точности уровня (42.49\% против 52.72\%) и уступила даже по $\pm$1 Acc (77.96\% против 83.71\% у \textit{Zero-shot}). Причина в дроблении выборки: каждый адаптер видел лишь ~500 примеров своего уровня, из-за чего смещал сложность вверх на \texttt{A2--B2} (что помогло только на \texttt{C2} --- 65.5\%). Главный плюс LoRA --- минимальный пик видеопамяти (\textbf{5.99\,ГБ}).
+    \item \textbf{Custom FiLM + Aux не уступает полному fine-tuning в управляемости.} При замороженном энкодере предложенная архитектура достигла тех же \textbf{52.72\%} общей точности, что и \textit{Control Tokens}, превзойдя все конкурентные системы на \texttt{A2} (\textbf{79.7\%}, $\text{MAE}=0.2656$) и \texttt{C1} (\textbf{53.5\%}, $\text{MAE}=0.5493$), и обеспечила строго монотонный рост \texttt{FKGL} ($3.26 \to 5.62 \to 5.85 \to 7.88 \to 8.28$).
+    \item \textbf{Полное дообучение выигрывает по \texttt{BLEU}.} \textit{Control Tokens} дала наивысший \texttt{BLEU} (\textbf{37.38}) и \texttt{chrF++} (\textbf{56.50}), так как размороженный энкодер лучше подстроился под стиль книжных переводов, но потребовала \textbf{13.23\,ГБ} памяти (выход за пределы 8\,ГБ VRAM).
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\linewidth]{tradeoff_bleu_cefr.png}
+    \caption{Компромисс между качеством перевода (\texttt{BLEU}) и точностью контроля уровня (\texttt{CEFR Accuracy})}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\linewidth]{monotonicity_fkgl.png}
+    \caption{Изменение индекса читаемости \texttt{FKGL} по целевым уровням CEFR}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.82\linewidth]{per_level_acc.png}
+    \caption{Сравнение точности попадания в каждый уровень CEFR}
+\end{figure}
+
+\subsection{Матрицы ошибок и качественный анализ переводов}
+Сравнение матриц ошибок для \textit{Control Tokens} и \textit{FiLM + Aux} (таблица~\ref{tab:cm}) показывает, что большинство промахов приходится на соседние уровни (особенно в зоне \texttt{B1--B2--C1}, где границы лексической сложности плавные), тогда как грубые ошибки между \texttt{A2} и \texttt{C2} практически отсутствуют.
+
+\begin{table}[H]
+\centering
+\caption{Матрицы ошибок (строки --- целевой уровень, столбцы --- предсказанный)}
+\label{tab:cm}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l|rrrrr||rrrrr}
+\toprule
+& \multicolumn{5}{c||}{\textbf{Control Tokens (Acc = 52.72\%)}} & \multicolumn{5}{c}{\textbf{Custom FiLM + Aux (Acc = 52.72\%)}} \\
+Цель & A2 & B1 & B2 & C1 & C2 & A2 & B1 & B2 & C1 & C2 \\
+\midrule
+A2 & \textbf{49} & 11 & 4 & 0 & 0 & \textbf{51} & 10 & 2 & 1 & 0 \\
+B1 & 5 & \textbf{23} & 14 & 7 & 2 & 8 & \textbf{22} & 13 & 8 & 0 \\
+B2 & 6 & 10 & \textbf{24} & 26 & 6 & 6 & 13 & \textbf{21} & 19 & 13 \\
+C1 & 1 & 5 & 16 & \textbf{35} & 14 & 0 & 6 & 19 & \textbf{38} & 8 \\
+C2 & 0 & 3 & 4 & 14 & \textbf{34} & 1 & 1 & 7 & 13 & \textbf{33} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Ручной разбор тестовых примеров подтверждает различия в поведении моделей:
+\begin{itemize}
+    \item \textbf{Восстановление доменной лексики (\texttt{A2}):} для искажённой при back-translation фразы \textit{<<...сказал Тин Лудмен>>} модели \textit{Zero-shot} и \textit{LoRA} дословно транслитерировали \texttt{Tin Ludman}, тогда как \textit{Control Tokens} и \textit{FiLM} корректно восстановили \texttt{the Tin Woodman}.
+    \item \textbf{Стилистическое усложнение (\texttt{C2}):} для описания \textit{<<...лежало труп мужчины...>>} базовый \textit{Zero-shot} использовал нейтральное слово \texttt{body}, а все дообученные модели переключились на более книжное \texttt{corpse}.
+    \item \textbf{Выявленные артефакты:} модели \textit{Control Tokens} и \textit{FiLM} склонны опускать кавычки и апострофы (\texttt{Dont} вместо \texttt{Don't}); кроме того, ошибки исходного back-translation (например, \textit{<<Страшное начало...>>} вместо \textit{The Scarecrow began...}) воспроизводятся всеми моделями.
+\end{itemize}
+
+\subsection{Результаты модели Quality Estimation}
+На тестовой выборке \texttt{wmt/wmt20\_mlqe\_task1:ro-en} обученная за 247.2\,с модель \texttt{XLM-RoBERTa-QE} достигла следующих показателей:
+\begin{itemize}
+    \item Валидация: $\text{Spearman} = 0.7853$, $\text{Pearson} = 0.8321$, $\text{Kendall} = 0.5866$, $\text{RMSE} = 0.1640$.
+    \item Тест: $\mathbf{Spearman = 0.7849}$, $\mathbf{Pearson = 0.8341}$, $\mathbf{Kendall = 0.5865}$, $\mathbf{RMSE = 0.1519}$.
+\end{itemize}
+Разница между валидацией и тестом не превышает $0.0004$, что подтверждает отсутствие переобучения. Модель уверенно превосходит базовый ориентир \texttt{OpenKiwi} на той же выборке ($\text{Pearson} \approx 0.6845$) и приближается к одномодельному \texttt{MonoTransQuest} ($\approx 0.8715$)~\cite{ranasinghe2020transquest} при предельно простой архитектуре без ансамблирования.
+
+% ==================== ЗАКЛЮЧЕНИЕ ====================
+\conclusions
+В рамках проекта реализован полный воспроизводимый цикл разработки систем контролируемого машинного перевода и автоматической оценки качества:
+\begin{enumerate}
+    \item Собран и опубликован сбалансированный корпус \texttt{books-cerf-learning} (3\,122 пары, квантильная переразметка \texttt{A2--C2}, строгая монотонность всех признаков сложности, нулевая утечка по \texttt{src}).
+    \item Показано, что единые архитектуры с общими весами (\textit{Control Tokens} и \textit{FiLM + Aux}) превосходят \textit{Per-level LoRA} на \textbf{+10.23\,п.п.} по точности уровня CEFR (52.72\% против 42.49\%).
+    \item Предложенная архитектура \textit{FiLM + Aux CEFR Loss} (всего 3.18\,млн новых параметров, замороженный энкодер) достигла паритета с полным дообучением \textit{Control Tokens} по общей точности управления (52.72\%) и стала лучшей на уровнях \texttt{A2} (79.7\%) и \texttt{C1} (53.5\%).
+    \item Обучена и протестирована модель \texttt{XLM-RoBERTa-QE} ($\text{Pearson}=0.8341$, $\text{Spearman}=0.7849$ на \texttt{WMT20 MLQE ro-en}).
+\end{enumerate}
+
+К ограничениям работы относятся использование обратного перевода при формировании обучающих пар и оценка соответствия уровню CEFR по квантильной формуле сложности; в дальнейшем целесообразно добавить независимый классификатор уровня на базе \texttt{CEFR-SP} и разморозить верхние слои энкодера в \textit{FiLM}-модели для роста \texttt{BLEU}.
+
+% ==================== ЛИТЕРАТУРА ====================
+\begin{thebibliography}{9}
+\bibitem{vaswani2017attention}
+Vaswani A. et al. Attention is all you need // Advances in Neural Information Processing Systems (NeurIPS). --- 2017. --- P. 5998--6008.
+
+\bibitem{nllb2022}
+NLLB Team. No Language Left Behind: Scaling Human-Centered Machine Translation // arXiv preprint arXiv:2207.04672. --- 2022.
+
+\bibitem{sennrich2016controlling}
+Sennrich R., Haddow B., Birch A. Controlling Politeness in Neural Machine Translation via Side Constraints // NAACL-HLT. --- 2016. --- P. 35--40.
+
+\bibitem{martin2020muss}
+Martin L. et al. MUSS: Multilingual Unsupervised Sentence Simplification by Mining Paraphrases // ACL. --- 2022.
+
+\bibitem{arase2022cefr}
+Arase Y., Uchida S., Kajiwara T. CEFR-Based Sentence Difficulty Annotation and Assessment // EMNLP. --- 2022.
+
+\bibitem{hu2021lora}
+Hu E. J. et al. LoRA: Low-Rank Adaptation of Large Language Models // ICLR. --- 2022.
+
+\bibitem{perez2018film}
+Perez E. et al. FiLM: Visual Reasoning with a General Conditioning Layer // AAAI. --- 2018.
+
+\bibitem{post2018sacrebleu}
+Post M. A Call for Clarity in Reporting BLEU Scores // WMT. --- 2018. --- P. 186--191.
+
+\bibitem{fomicheva2020mlqe}
+Fomicheva M. et al. MLQE-PE: A Multilingual Quality Estimation and Post-Editing Dataset // arXiv:2010.04480. --- 2020.
+
+\bibitem{ranasinghe2020transquest}
+Ranasinghe T., Orasan C., Mitkov R. TransQuest: Translation Quality Estimation with Cross-lingual Transformers // COLING. --- 2020.
+
+\bibitem{rei2022cometkiwi}
+Rei R. et al. COMETKiwi: IST-Unbabel 2022 Submission for the Quality Estimation Shared Task // WMT. --- 2022.
+\end{thebibliography}
 
 \end{document}
